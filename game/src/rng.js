@@ -1,52 +1,52 @@
-// rng.js — deterministic seeded randomness for TIDEBOUND.
-// Every run, map, shuffle and enemy choice draws from one seeded stream so a
-// seed always replays the same run (and screenshots can stage exact states).
+// rng.js — seeded randomness for TIDEBOUND. One mulberry32 stream per run
+// keeps every run reproducible from its seed; combat and maps draw from it.
 
-export function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function next() {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
+export function makeRng(seed) {
+  let state = (seed >>> 0) || 1;
+  const next = () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-export class Rng {
-  constructor(seed) {
-    this.seed = seed >>> 0;
-    this.next = mulberry32(this.seed);
-  }
-  float() { return this.next(); }
-  int(min, max) { return min + Math.floor(this.next() * (max - min + 1)); }
-  chance(p) { return this.next() < p; }
-  pick(list) { return list[Math.floor(this.next() * list.length)]; }
-  shuffle(list) {
-    const out = list.slice();
-    for (let i = out.length - 1; i > 0; i--) {
-      const j = Math.floor(this.next() * (i + 1));
-      [out[i], out[j]] = [out[j], out[i]];
-    }
-    return out;
-  }
-  weighted(entries) {
-    let total = 0;
-    for (const e of entries) total += e.weight;
-    let roll = this.next() * total;
-    for (const e of entries) {
-      roll -= e.weight;
-      if (roll < 0) return e.value;
-    }
-    return entries[entries.length - 1].value;
-  }
+  return {
+    next,
+    int(min, max) {
+      return min + Math.floor(next() * (max - min + 1));
+    },
+    pick(list) {
+      return list[Math.floor(next() * list.length)];
+    },
+    chance(p) {
+      return next() < p;
+    },
+    shuffle(list) {
+      const copy = list.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(next() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    },
+    weighted(entries) {
+      // entries: [[value, weight], ...]
+      const total = entries.reduce((sum, e) => sum + e[1], 0);
+      let roll = next() * total;
+      for (const [value, weight] of entries) {
+        roll -= weight;
+        if (roll <= 0) return value;
+      }
+      return entries[entries.length - 1][0];
+    },
+  };
 }
 
 export function seedFromString(text) {
-  let h = 2166136261;
+  let hash = 2166136261;
   for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
   }
-  return h >>> 0;
+  return hash >>> 0;
 }

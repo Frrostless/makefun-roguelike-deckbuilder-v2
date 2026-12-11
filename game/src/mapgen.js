@@ -1,82 +1,81 @@
-// mapgen.js — branching room maps: 7 rows of rooms per act, then the boss.
-// Every node links to one or two nodes in the row above; the player picks a
-// path room by room, so the road ahead is always visible.
+// mapgen.js — branching room maps: 3 acts of 7 rows. Row 0 is always a
+// fight, row 6 is the act boss, and the middle rows mix fights, elites,
+// rest ledges, the floating market and shrine events. Edges always keep
+// every node reachable from the row below it.
 
-export const ROOM_TYPES = {
-  fight: { label: 'Fight', icon: 'FIGHT', color: '#e4572e' },
-  elite: { label: 'Elite', icon: 'ELITE', color: '#b388ff' },
-  rest: { label: 'Rest', icon: 'REST', color: '#4ecdc4' },
-  shop: { label: 'Shop', icon: 'SHOP', color: '#ffd166' },
-  event: { label: 'Shrine', icon: 'EVENT', color: '#8ecae6' },
-  boss: { label: 'Boss', icon: 'BOSS', color: '#ff2e63' },
+export const NODE_TYPES = {
+  fight: { label: 'Fight', icon: '⚔' },
+  elite: { label: 'Elite', icon: '☠' },
+  rest: { label: 'Rest Ledge', icon: '✚' },
+  shop: { label: 'Market', icon: '◈' },
+  shrine: { label: 'Shrine', icon: '✦' },
+  boss: { label: 'Boss', icon: '♛' },
 };
 
-function roomTypeFor(rng, row, rows) {
-  if (row === 0) return rng.chance(0.7) ? 'fight' : 'event';
-  if (row === rows - 1) return rng.weighted([
-    { value: 'rest', weight: 55 },
-    { value: 'shop', weight: 25 },
-    { value: 'fight', weight: 20 },
-  ]);
-  return rng.weighted([
-    { value: 'fight', weight: 44 },
-    { value: 'elite', weight: 13 },
-    { value: 'rest', weight: 12 },
-    { value: 'shop', weight: 10 },
-    { value: 'event', weight: 21 },
-  ]);
+const ROWS = 7;
+
+function rollNodeType(rng, row) {
+  if (row === 0) return 'fight';
+  if (row === ROWS - 1) return 'boss';
+  if (row === ROWS - 2) return rng.weighted([['rest', 55], ['fight', 30], ['shrine', 15]]);
+  const entries = [['fight', 52], ['shrine', 12], ['shop', 12], ['rest', 10]];
+  if (row >= 2) entries.push(['elite', 14]);
+  return rng.weighted(entries);
 }
 
 export function generateMap(rng, act) {
-  const rows = 7;
-  const nodes = [];
-  const byRow = [];
-  for (let row = 0; row < rows; row++) {
-    const count = row === 0 ? 3 : rng.int(3, 4);
-    const rowNodes = [];
+  const rows = [];
+  let idCounter = 0;
+  for (let row = 0; row < ROWS; row++) {
+    const count = row === ROWS - 1 ? 1 : rng.int(2, 4);
+    const nodes = [];
     for (let col = 0; col < count; col++) {
-      const node = {
-        id: `a${act}r${row}c${col}`,
-        row, col,
-        type: roomTypeFor(rng, row, rows),
+      nodes.push({
+        id: `a${act}r${row}n${idCounter++}`,
+        row,
+        col,
+        type: rollNodeType(rng, row),
         next: [],
-        visited: false,
-      };
-      nodes.push(node);
-      rowNodes.push(node);
+        done: false,
+      });
     }
-    byRow.push(rowNodes);
+    rows.push(nodes);
   }
-  const boss = { id: `a${act}boss`, row: rows, col: 0, type: 'boss', next: [], visited: false };
-  nodes.push(boss);
-  byRow.push([boss]);
+  // Guarantee at least one rest and one shop somewhere in the middle rows.
+  const middle = rows.slice(2, ROWS - 1).flat();
+  if (!middle.some((n) => n.type === 'rest')) rng.pick(middle).type = 'rest';
+  if (!middle.some((n) => n.type === 'shop')) rng.pick(middle.filter((n) => n.type !== 'rest')).type = 'shop';
 
-  // Link each node upward: nearest column, plus sometimes a diagonal.
-  for (let row = 0; row < rows; row++) {
-    const above = byRow[row + 1];
-    for (const node of byRow[row]) {
-      const sorted = above.slice().sort((a, b) => Math.abs(a.col - node.col) - Math.abs(b.col - node.col));
-      node.next.push(sorted[0].id);
-      if (sorted[1] && rng.chance(0.45)) node.next.push(sorted[1].id);
+  for (let row = 0; row < ROWS - 1; row++) {
+    const current = rows[row];
+    const nextRow = rows[row + 1];
+    for (const node of current) {
+      const targets = new Set();
+      const nearest = Math.min(nextRow.length - 1, Math.round((node.col / Math.max(1, current.length - 1)) * (nextRow.length - 1)));
+      targets.add(nextRow[nearest].id);
+      if (rng.chance(0.55)) targets.add(rng.pick(nextRow).id);
+      node.next = [...targets];
     }
-    // Guarantee every node above is reachable from somewhere below.
-    for (const up of above) {
-      const linked = byRow[row].some((n) => n.next.includes(up.id));
-      if (!linked) {
-        const nearest = byRow[row].slice().sort((a, b) => Math.abs(a.col - up.col) - Math.abs(b.col - up.col))[0];
-        nearest.next.push(up.id);
+    // Every node in the next row must be reachable from somewhere.
+    for (const target of nextRow) {
+      if (!current.some((n) => n.next.includes(target.id))) {
+        rng.pick(current).next.push(target.id);
       }
     }
   }
-  return { act, rows, nodes, byRow, bossId: boss.id };
+  return { act, rows, currentId: null };
 }
 
-export function nodeById(map, id) {
-  return map.nodes.find((n) => n.id === id);
+export function mapNode(map, id) {
+  for (const row of map.rows) {
+    const found = row.find((n) => n.id === id);
+    if (found) return found;
+  }
+  return null;
 }
 
-export function availableNodes(map, currentId) {
-  if (!currentId) return map.byRow[0];
-  const current = nodeById(map, currentId);
-  return current.next.map((id) => nodeById(map, id)).filter(Boolean);
+export function availableNodes(map) {
+  if (!map.currentId) return map.rows[0].slice();
+  const current = mapNode(map, map.currentId);
+  return current.next.map((id) => mapNode(map, id)).filter(Boolean);
 }

@@ -1,79 +1,99 @@
-// enemies.js — the creatures of the flooded coast.
-// Each enemy has a move cycle; the combat engine telegraphs the next move as
-// an intent so the player can plan. Aquatic foes thrive in high water: they
-// ignore drowning and grow stronger when the Flood is Drowned (9+).
+// enemies.js — the 17 creatures of TIDEBOUND: 11 regulars across three acts,
+// 3 elites and 3 act bosses. Each creature is a move cycle the combat engine
+// telegraphs as an intent. Aquatic creatures feed on high water; land
+// creatures drown once the Flood reaches 6.
 
-function e(id, name, hpMin, hpMax, acts, moves, opts = {}) {
-  return { id, name, hpMin, hpMax, acts, moves, aquatic: !!opts.aquatic, elite: !!opts.elite, boss: !!opts.boss, hue: opts.hue ?? 200, shape: opts.shape || 'beast' };
+function foe(id, name, act, kind, hp, aquatic, shape, palette, moves, enrageMoves) {
+  return { id, name, act, kind, hp, aquatic, shape, palette, moves, enrageMoves: enrageMoves || null };
 }
-
-const atk = (n, hits = 1) => ({ kind: 'attack', n, hits });
-const def = (n) => ({ kind: 'defend', n });
-const buff = (n) => ({ kind: 'strength', n });
-const weakP = (n) => ({ kind: 'weakPlayer', n });
-const vulnP = (n) => ({ kind: 'vulnPlayer', n });
-const poisonP = (n) => ({ kind: 'poisonPlayer', n });
-const floodUp = (n) => ({ kind: 'flood', n });
-const summon = (id) => ({ kind: 'summon', id });
-const stealBlock = (n) => ({ kind: 'stealBlock', n });
 
 export const ENEMIES = [
-  e('gull_raider', 'Gull Raider', 17, 22, [1], [atk(6), atk(4, 2), def(6)], { hue: 45, shape: 'gull' }),
-  e('mud_crab', 'Mud Crab', 23, 28, [1], [atk(7), def(8), atk(10)], { hue: 18, shape: 'crab' }),
-  e('lantern_eel', 'Lantern Eel', 19, 24, [1, 2], [atk(5), poisonP(2), atk(8)], { aquatic: true, hue: 150, shape: 'eel' }),
-  e('silt_hound', 'Silt Hound', 25, 30, [1, 2], [atk(7), weakP(1), atk(5, 2)], { hue: 35, shape: 'hound' }),
-  e('kelp_witch', 'Kelp Witch', 28, 34, [1, 2], [vulnP(2), atk(9), def(10)], { hue: 120, shape: 'witch' }),
-  e('drowned_sailor', 'Drowned Sailor', 32, 38, [2], [atk(10), stealBlock(6), buff(1)], { aquatic: true, hue: 210, shape: 'sailor' }),
-  e('storm_petrel', 'Storm Petrel', 26, 32, [2], [atk(5, 3), atk(9), weakP(2)], { hue: 260, shape: 'gull' }),
-  e('reef_brute', 'Reef Brute', 42, 50, [2, 3], [atk(12), def(12), atk(16)], { hue: 350, shape: 'brute' }),
-  e('abyss_angler', 'Abyss Angler', 38, 46, [2, 3], [atk(11), poisonP(3), def(9)], { aquatic: true, hue: 190, shape: 'angler' }),
-  e('bell_wraith', 'Bell Wraith', 34, 42, [3], [vulnP(2), atk(13), atk(7, 2)], { hue: 280, shape: 'wraith' }),
-  e('tide_leviathan', 'Tide Leviathan', 52, 62, [3], [atk(14), floodUp(2), atk(9, 2)], { aquatic: true, hue: 175, shape: 'leviathan' }),
+  // --- Act I regulars -----------------------------------------------------
+  foe('mudcrab', 'Mud Crab', 1, 'normal', [22, 26], false, 'crab', ['#c96f4a', '#8a3b26'],
+    [{ t: 'atk', dmg: 6 }, { t: 'def', block: 6 }, { t: 'atk', dmg: 4, hits: 2 }]),
+  foe('gull', 'Harbor Gull', 1, 'normal', [16, 20], false, 'gull', ['#e8e4da', '#9aa5ad'],
+    [{ t: 'atk', dmg: 5 }, { t: 'atk', dmg: 8 }]),
+  foe('kelpling', 'Kelpling', 1, 'normal', [18, 22], true, 'kelp', ['#5fae7a', '#2e6b46'],
+    [{ t: 'poison', n: 2 }, { t: 'atk', dmg: 5 }]),
+  foe('barnaclebrute', 'Barnacle Brute', 1, 'normal', [30, 36], false, 'brute', ['#7d8aa0', '#44506a'],
+    [{ t: 'atk', dmg: 9 }, { t: 'buff', str: 2 }, { t: 'atk', dmg: 7 }]),
 
-  e('harbormaster', 'THE HARBORMASTER', 60, 66, [1, 2, 3], [atk(11), summon('gull_raider'), atk(7, 2), buff(2)], { elite: true, hue: 40, shape: 'sailor' }),
-  e('mother_of_eels', 'MOTHER OF EELS', 64, 72, [2, 3], [poisonP(4), atk(12), floodUp(2), def(12)], { elite: true, aquatic: true, hue: 145, shape: 'eel' }),
-  e('bell_keeper', 'THE BELL KEEPER', 68, 76, [3], [atk(14), vulnP(2), def(14), buff(2)], { elite: true, hue: 265, shape: 'wraith' }),
+  // --- Act II regulars ----------------------------------------------------
+  foe('eelhound', 'Eel Hound', 2, 'normal', [28, 34], true, 'eel', ['#7a6fd0', '#443a8f'],
+    [{ t: 'atk', dmg: 6, hits: 2 }, { t: 'atk', dmg: 10 }]),
+  foe('lanternfish', 'Lanternfish', 2, 'normal', [24, 30], true, 'lantern', ['#d9a441', '#8f5f1d'],
+    [{ t: 'debuff', weak: 1 }, { t: 'atk', dmg: 8 }]),
+  foe('tidewraith', 'Tide Wraith', 2, 'normal', [26, 32], true, 'wraith', ['#6fc3d9', '#2b6f8f'],
+    [{ t: 'atk', dmg: 7, vuln: 1 }, { t: 'atk', dmg: 10 }]),
+  foe('shellguard', 'Shell Guard', 2, 'normal', [36, 42], false, 'shell', ['#b09a6f', '#6f5a35'],
+    [{ t: 'def', block: 10 }, { t: 'atk', dmg: 8 }, { t: 'buff', str: 1 }]),
 
-  e('harbor_warden', 'THE HARBOR WARDEN', 56, 62, [1], [atk(10), def(10), atk(7, 2), buff(1)], { boss: true, hue: 30, shape: 'brute' }),
-  e('sunken_admiral', 'THE SUNKEN ADMIRAL', 78, 86, [2], [atk(11), summon('lantern_eel'), floodUp(2), atk(8, 2)], { boss: true, aquatic: true, hue: 215, shape: 'sailor' }),
-  e('drowned_god', 'THE DROWNED GOD', 112, 122, [3], [atk(13), summon('lantern_eel'), floodUp(2), atk(8, 2), buff(2)], { boss: true, aquatic: true, hue: 195, shape: 'god' }),
+  // --- Act III regulars ---------------------------------------------------
+  foe('abyssal', 'Abyssal Maw', 3, 'normal', [40, 48], true, 'maw', ['#5a4a8f', '#2c2150'],
+    [{ t: 'atk', dmg: 12 }, { t: 'atk', dmg: 7, hits: 2 }]),
+  foe('drownedpriest', 'Drowned Priest', 3, 'normal', [34, 40], true, 'priest', ['#8fb8c9', '#3d6478'],
+    [{ t: 'buff', str: 2 }, { t: 'atk', dmg: 6, poison: 2 }, { t: 'atk', dmg: 9 }]),
+  foe('reefgolem', 'Reef Golem', 3, 'normal', [52, 60], false, 'golem', ['#c98a5a', '#7a4a26'],
+    [{ t: 'atk', dmg: 13 }, { t: 'def', block: 12 }, { t: 'atk', dmg: 9 }]),
+
+  // --- elites -------------------------------------------------------------
+  foe('harbormaster', 'THE HARBORMASTER', 1, 'elite', [70, 70], false, 'master', ['#d9b441', '#8f6f1d'],
+    [{ t: 'atk', dmg: 10 }, { t: 'summon', id: 'gull' }, { t: 'atk', dmg: 7, hits: 2 }, { t: 'buff', str: 2 }]),
+  foe('motherofeels', 'MOTHER OF EELS', 2, 'elite', [85, 85], true, 'mother', ['#a06fd0', '#5a2b8f'],
+    [{ t: 'atk', dmg: 8, hits: 2 }, { t: 'summon', id: 'kelpling' }, { t: 'poison', n: 3 }, { t: 'atk', dmg: 12 }]),
+  foe('bellkeeper', 'THE BELL KEEPER', 3, 'elite', [100, 100], false, 'bell', ['#c9c2b0', '#6f6a55'],
+    [{ t: 'atk', dmg: 14 }, { t: 'steal' }, { t: 'flood', n: 2 }, { t: 'atk', dmg: 9, hits: 2 }]),
+
+  // --- bosses -------------------------------------------------------------
+  foe('harborwarden', 'THE HARBOR WARDEN', 1, 'boss', [95, 95], false, 'warden', ['#d97a4a', '#8f3b1d'],
+    [{ t: 'atk', dmg: 11 }, { t: 'def', block: 10 }, { t: 'atk', dmg: 6, hits: 2 }],
+    [{ t: 'atk', dmg: 14 }, { t: 'atk', dmg: 7, hits: 2 }]),
+  foe('sunkenadmiral', 'THE SUNKEN ADMIRAL', 2, 'boss', [118, 118], true, 'admiral', ['#4a7ad9', '#1d3b8f'],
+    [{ t: 'atk', dmg: 11 }, { t: 'summon', id: 'eelhound' }, { t: 'atk', dmg: 8, vuln: 1 }, { t: 'def', block: 12 }],
+    [{ t: 'atk', dmg: 9, hits: 2 }, { t: 'atk', dmg: 14 }]),
+  foe('drownedgod', 'THE DROWNED GOD', 3, 'boss', [165, 165], true, 'god', ['#3fd9c9', '#145a52'],
+    [{ t: 'flood', n: 2 }, { t: 'atk', dmg: 15 }, { t: 'atk', dmg: 8, hits: 2 }, { t: 'steal' }],
+    [{ t: 'flood', n: 1 }, { t: 'atk', dmg: 18 }, { t: 'atk', dmg: 10, hits: 2 }]),
 ];
 
-export const ENEMY_BY_ID = Object.fromEntries(ENEMIES.map((en) => [en.id, en]));
+export const ENEMY_BY_ID = Object.fromEntries(ENEMIES.map((e) => [e.id, e]));
 
-export function normalPool(act) {
-  return ENEMIES.filter((en) => !en.elite && !en.boss && en.acts.includes(act));
-}
-export function elitePool(act) {
-  return ENEMIES.filter((en) => en.elite && en.acts.includes(act));
-}
+const ENCOUNTERS = {
+  1: [['mudcrab'], ['gull', 'gull'], ['mudcrab', 'kelpling'], ['barnaclebrute'], ['gull', 'mudcrab'], ['kelpling', 'kelpling']],
+  2: [['eelhound'], ['lanternfish', 'eelhound'], ['tidewraith'], ['shellguard'], ['eelhound', 'lanternfish'], ['tidewraith', 'lanternfish']],
+  3: [['abyssal'], ['drownedpriest', 'abyssal'], ['reefgolem'], ['abyssal', 'drownedpriest'], ['reefgolem', 'drownedpriest']],
+};
 
-export function encounterFor(rng, act, kind, floor = 99) {
-  if (kind === 'boss') return [act === 1 ? 'harbor_warden' : act === 2 ? 'sunken_admiral' : 'drowned_god'];
-  if (kind === 'elite') return [rng.pick(elitePool(act)).id];
-  const pool = normalPool(act);
-  if (floor <= 1) return [rng.pick(pool).id]; // the first fight is always a single foe
-  const count = rng.weighted([
-    { value: 1, weight: act === 1 ? 46 : 34 },
-    { value: 2, weight: 46 },
-    { value: 3, weight: act >= 2 ? 20 : 5 },
-  ]);
-  const ids = [];
-  for (let i = 0; i < count; i++) ids.push(rng.pick(pool).id);
-  return ids;
+export function rollEncounter(rng, act, nodeType, isFirstFight) {
+  if (nodeType === 'boss') {
+    return [ENEMIES.find((e) => e.kind === 'boss' && e.act === act).id];
+  }
+  if (nodeType === 'elite') {
+    return [ENEMIES.find((e) => e.kind === 'elite' && e.act === act).id];
+  }
+  if (isFirstFight && act === 1) return ['mudcrab'];
+  return rng.pick(ENCOUNTERS[act]).slice();
 }
 
-export function intentLabel(move) {
-  switch (move.kind) {
-    case 'attack': return move.hits > 1 ? `ATK ${move.n}x${move.hits}` : `ATK ${move.n}`;
-    case 'defend': return `DEF ${move.n}`;
-    case 'strength': return `STR +${move.n}`;
-    case 'weakPlayer': return `WEAK ${move.n}`;
-    case 'vulnPlayer': return `VULN ${move.n}`;
-    case 'poisonPlayer': return `POISON ${move.n}`;
+export function intentLabel(move, enemy) {
+  if (!move) return '';
+  switch (move.t) {
+    case 'atk': {
+      const per = move.dmg + (enemy ? enemy.str : 0);
+      return move.hits > 1 ? `ATK ${per}×${move.hits}` : `ATK ${per}`;
+    }
+    case 'def': return `DEF ${move.block}`;
+    case 'buff': return `STR +${move.str}`;
+    case 'poison': return `POISON ${move.n}`;
+    case 'debuff': return move.weak ? `WEAK ${move.weak}` : 'DEBUFF';
     case 'flood': return `FLOOD +${move.n}`;
     case 'summon': return 'SUMMON';
-    case 'stealBlock': return `STEAL BLOCK ${move.n}`;
-    default: return move.kind.toUpperCase();
+    case 'steal': return 'STEAL BLOCK';
+    default: return move.t.toUpperCase();
   }
+}
+
+export function intentDamage(move, enemy) {
+  if (!move || move.t !== 'atk') return 0;
+  return (move.dmg + (enemy ? enemy.str : 0)) * (move.hits || 1);
 }

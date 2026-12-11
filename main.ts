@@ -1,20 +1,18 @@
-// TIDEBOUND hand-in program (Node 22, standard library only).
-// Copies this repository's game/ and screenshots/ to /output (or to
-// MAKEFUN_OUTPUT_DIR outside the grader) and writes dossier.json with the
-// vendored make.fun library, so the judge reads exactly what ships.
-// The copy is byte-for-byte deterministic: same input, same output.
+// main.ts — TIDEBOUND's hand-in program (Node 22, standard library only).
+// It copies this repository's game/ and screenshots/ into the output
+// directory (/output in the grader, MAKEFUN_OUTPUT_DIR locally) and writes
+// dossier.json with the kit's vendored buildDossier, under the same caps
+// the scorer applies. Both grader runs write identical bytes.
 
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
+import { buildDossier, DossierError } from './vendor/makefun-game.ts';
+import type { DossierCaps } from './vendor/makefun-game.ts';
 
-const repoRoot = fileURLToPath(new URL('.', import.meta.url));
-const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const repoDir = fileURLToPath(new URL('.', import.meta.url));
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// The scorer's caps for this bounty: at most 4 screenshots of 256 KiB each,
-// at most 993 entries and 48 MiB under game/, paths up to 1000 bytes, and a
-// 160 KiB dossier text budget.
 const caps: DossierCaps = {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
@@ -23,20 +21,27 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 
-function handIn(): void {
-  mkdirSync(outputDir, { recursive: true });
-  cpSync(join(repoRoot, 'game'), join(outputDir, 'game'), { recursive: true });
-  mkdirSync(join(outputDir, 'screenshots'), { recursive: true });
-  const shotsDir = join(repoRoot, 'screenshots');
-  if (existsSync(shotsDir)) {
-    cpSync(shotsDir, join(outputDir, 'screenshots'), { recursive: true });
+function copyEntryTree(): void {
+  mkdirSync(outDir, { recursive: true });
+  cpSync(join(repoDir, 'game'), join(outDir, 'game'), { recursive: true });
+  mkdirSync(join(outDir, 'screenshots'), { recursive: true });
+  const shots = join(repoDir, 'screenshots');
+  if (existsSync(shots)) {
+    cpSync(shots, join(outDir, 'screenshots'), { recursive: true });
   }
-  writeFileSync(join(outputDir, 'dossier.json'), buildDossier(outputDir, caps));
+}
+
+function writeDossier(): void {
+  const dossier = buildDossier(outDir, caps);
+  writeFileSync(join(outDir, 'dossier.json'), dossier);
+  // Local runs print the confirmation the entry checklist looks for; the
+  // grader only reads the files, so the extra line costs nothing there.
   console.log('DOSSIER OK');
 }
 
+copyEntryTree();
 try {
-  handIn();
+  writeDossier();
 } catch (err) {
   if (err instanceof DossierError) {
     console.error(`main.ts: dossier refused: ${err.message}`);

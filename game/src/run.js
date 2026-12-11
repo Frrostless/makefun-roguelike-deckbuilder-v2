@@ -1,159 +1,197 @@
-// run.js — run state: acts, maps, rewards, rest sites, shops, shrine
-// events and relics. A run ends when the Act III boss sinks (victory) or the
-// player's HP reaches 0 (defeat). Half the Flood of each fight carries on.
+// run.js — run-level state for TIDEBOUND: the deck, gold, relics, the map
+// walk between rooms, and everything that happens outside combat (card
+// rewards, rest ledges, the floating market, shrine events, act changes).
+// Like combat.js this module is DOM-free so the balance bot can play whole
+// runs through the same code the browser uses.
 
-import { Rng } from './rng.js';
-import { starterDeck, makeInstance, rewardChoices, CARD_BY_ID, CARD_PRICES } from './cards.js';
-import { generateMap, nodeById, availableNodes } from './mapgen.js';
-import { encounterFor } from './enemies.js';
-import { startCombat, carriedFloodAfter } from './combat.js';
+import { makeRng } from './rng.js';
+import { CARD_BY_ID, makeCardInstance, rollRewardCards, starterDeck } from './cards.js';
+import { rollEncounter } from './enemies.js';
+import { createCombat, combatSummary } from './combat.js';
+import { generateMap, mapNode, availableNodes } from './mapgen.js';
 
-export const RELICS = {
-  brass_compass: { name: 'Brass Compass', text: 'Draw 1 extra card on the first turn of each fight.' },
-  floodgate_key: { name: 'Floodgate Key', text: 'Only a quarter of the Flood carries into the next room.' },
-  brine_charm: { name: 'Brine Charm', text: 'Your attacks deal +1 damage while the Flood is Rising or higher.' },
-  divers_bell: { name: "Diver's Bell", text: '+10 Max HP. Heal 10 HP when picked up.' },
-  golden_anchor: { name: 'Golden Anchor', text: 'Gain 25% more gold.' },
-  storm_lantern: { name: 'Storm Lantern', text: 'Your first attack each fight deals +6 extra damage.' },
-  coral_heart: { name: 'Coral Heart', text: 'Heal 3 HP after each fight.' },
-  tide_chart: { name: 'Tide Chart', text: '+1 Energy on the first turn of each fight.' },
-};
-export const RELIC_IDS = Object.keys(RELICS);
+export const RELICS = [
+  { id: 'barnaclecharm', name: 'Barnacle Charm', desc: 'Draw 2 extra cards on turn 1 of each fight.' },
+  { id: 'saltlens', name: 'Salt Lens', desc: 'Draw 1 extra card each turn.' },
+  { id: 'dynamoeel', name: 'Dynamo Eel', desc: 'Gain 1 extra Energy each turn.' },
+  { id: 'sluicekey', name: 'Sluice Key', desc: 'Carry 2 less Flood into the next room.' },
+  { id: 'gildednet', name: 'Gilded Net', desc: 'Gain 50% more gold from fights.' },
+  { id: 'firstharpoon', name: 'First Harpoon', desc: 'Your first attack each fight deals 6 more damage.' },
+  { id: 'brineflask', name: 'Brine Flask', desc: 'Heal 4 HP after each fight.' },
+  { id: 'whaleheart', name: 'Whale Heart', desc: 'Gain 12 Max HP.' },
+  { id: 'stormconch', name: 'Storm Conch', desc: 'Attacks deal 1 more damage per 3 Flood.' },
+];
+
+export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r]));
 
 export function newRun(seed) {
-  const rng = new Rng(seed);
+  const rng = makeRng(seed);
   const run = {
-    seed, rng,
-    act: 1, floor: 0,
-    hp: 80, maxHp: 80, gold: 40,
+    seed,
+    rng,
+    act: 1,
+    hp: 80,
+    maxHp: 80,
+    gold: 40,
     deck: starterDeck(),
     relics: [],
-    carriedFlood: 0,
-    map: null, currentNodeId: null,
+    map: generateMap(rng, 1),
+    carryFlood: 0,
+    fightsDone: 0,
+    firstFight: true,
+    stats: { fights: 0, elites: 0, cardsPlayed: 0, damageDealt: 0, goldEarned: 0 },
     screen: 'map',
     combat: null,
-    pendingReward: null,
+    combatNodeType: null,
+    reward: null,
     shop: null,
-    event: null,
-    stats: { fights: 0, elites: 0, cardsPlayed: 0, turns: 0 },
-    over: false, victory: false,
+    shrine: null,
+    message: 'The tide is waiting. Choose a room.',
+    over: false,
+    victory: false,
   };
-  run.map = generateMap(rng, 1);
   return run;
 }
 
+export function gainRelic(run, relicId) {
+  if (run.relics.includes(relicId)) return;
+  run.relics.push(relicId);
+  if (relicId === 'whaleheart') {
+    run.maxHp += 12;
+    run.hp += 12;
+  }
+}
+
+export function randomRelic(run) {
+  const pool = RELICS.filter((r) => !run.relics.includes(r.id));
+  return pool.length ? run.rng.pick(pool).id : null;
+}
+
 export function enterNode(run, nodeId) {
-  const node = nodeById(run.map, nodeId);
+  const node = mapNode(run.map, nodeId);
   if (!node) return;
-  node.visited = true;
-  run.currentNodeId = nodeId;
-  run.floor += 1;
+  run.map.currentId = nodeId;
+  node.done = true;
+  run.combatNodeType = node.type;
   if (node.type === 'fight' || node.type === 'elite' || node.type === 'boss') {
-    run.combat = startCombat(run, encounterFor(run.rng, run.act, node.type, run.floor));
-    run.combatKind = node.type;
+    const enemyIds = rollEncounter(run.rng, run.act, node.type, run.firstFight);
+    run.combat = createCombat({
+      rng: run.rng,
+      deck: run.deck,
+      playerHp: run.hp,
+      playerMaxHp: run.maxHp,
+      relics: run.relics,
+      enemyIds,
+      startFlood: run.carryFlood,
+    });
     run.screen = 'combat';
-    run.stats.fights += 1;
-    if (node.type === 'elite') run.stats.elites += 1;
+    run.message = run.carryFlood > 0
+      ? `The last room's water followed you in: Flood starts at ${run.carryFlood}.`
+      : 'The water is calm. For now.';
   } else if (node.type === 'rest') {
     run.screen = 'rest';
+    run.message = 'A dry ledge above the waterline. Rest, or hone a card.';
   } else if (node.type === 'shop') {
     run.shop = makeShop(run);
     run.screen = 'shop';
-  } else if (node.type === 'event') {
-    run.event = makeEvent(run);
-    run.screen = 'event';
+    run.message = 'The floating market bobs in the swell.';
+  } else if (node.type === 'shrine') {
+    run.shrine = rollShrine(run);
+    run.screen = 'shrine';
+    run.message = run.shrine.intro;
   }
 }
 
 export function finishCombat(run) {
-  const combat = run.combat;
-  run.hp = Math.max(0, combat.player.hp);
-  run.carriedFlood = carriedFloodAfter(combat, run);
-  run.stats.turns += combat.turn;
-  if (!combat.victory) {
+  const summary = combatSummary(run.combat);
+  run.hp = summary.playerHp;
+  run.carryFlood = summary.carry;
+  run.stats.cardsPlayed += summary.cardsPlayed;
+  run.stats.damageDealt += summary.damageDealt;
+  run.firstFight = false;
+  if (!summary.victory) {
     run.over = true;
     run.victory = false;
-    run.screen = 'defeat';
+    run.screen = 'gameover';
+    run.message = 'The water closes over you.';
     return;
   }
-  if (run.relics.includes('coral_heart')) run.hp = Math.min(run.maxHp, run.hp + 3);
-  const kind = run.combatKind;
-  if (kind === 'boss') {
+  run.stats.fights += 1;
+  const isElite = run.combatNodeType === 'elite';
+  const isBoss = run.combatNodeType === 'boss';
+  if (isElite) run.stats.elites += 1;
+  let gold = isBoss ? 60 : isElite ? run.rng.int(25, 35) : run.rng.int(10, 20);
+  if (run.relics.includes('gildednet')) gold = Math.floor(gold * 1.5);
+  run.gold += gold;
+  run.stats.goldEarned += gold;
+  if (run.relics.includes('brineflask')) run.hp = Math.min(run.maxHp, run.hp + 4);
+
+  const reward = { gold, cards: rollRewardCards(run.rng, 3, isElite || isBoss), relic: null, isBoss };
+  if (isElite) reward.relic = randomRelic(run);
+  run.reward = reward;
+  run.screen = 'reward';
+  run.message = isBoss ? 'The boss sinks. The way down opens.' : 'Victory. Choose your spoils.';
+}
+
+export function pickReward(run, cardId) {
+  if (run.reward && run.reward.relic) gainRelic(run, run.reward.relic);
+  if (cardId) run.deck.push(makeCardInstance(cardId));
+  else {
+    run.gold += 6;
+    run.stats.goldEarned += 6;
+  }
+  const wasBoss = run.reward && run.reward.isBoss;
+  run.reward = null;
+  if (wasBoss) {
     if (run.act >= 3) {
       run.over = true;
       run.victory = true;
       run.screen = 'victory';
+      run.message = 'THE DROWNED GOD is silent. The tide is yours.';
       return;
     }
     run.act += 1;
+    run.hp = Math.min(run.maxHp, run.hp + Math.floor(run.maxHp * 0.3));
     run.map = generateMap(run.rng, run.act);
-    run.currentNodeId = null;
-    run.hp = Math.min(run.maxHp, run.hp + Math.floor(run.maxHp * 0.4));
-    run.screen = 'map';
-    run.combat = null;
-    return;
+    run.carryFlood = 0;
+    run.message = `Act ${run.act}. Deeper water, older things.`;
+  } else {
+    run.message = 'Choose the next room.';
   }
-  let gold = kind === 'elite' ? run.rng.int(30, 46) : run.rng.int(12, 25);
-  if (run.relics.includes('golden_anchor')) gold = Math.floor(gold * 1.25);
-  run.gold += gold;
-  const reward = { gold, cards: rewardChoices(run.rng, run.act), relic: null };
-  if (kind === 'elite') reward.relic = randomRelic(run);
-  run.pendingReward = reward;
-  run.screen = 'reward';
-}
-
-export function randomRelic(run) {
-  const pool = RELIC_IDS.filter((id) => !run.relics.includes(id));
-  return pool.length ? run.rng.pick(pool) : null;
-}
-
-export function gainRelic(run, relicId) {
-  if (!relicId || run.relics.includes(relicId)) return;
-  run.relics.push(relicId);
-  if (relicId === 'divers_bell') {
-    run.maxHp += 10;
-    run.hp = Math.min(run.maxHp, run.hp + 10);
-  }
-}
-
-export function takeRewardCard(run, index) {
-  const reward = run.pendingReward;
-  if (!reward) return;
-  if (index >= 0 && reward.cards[index]) run.deck.push(reward.cards[index]);
-  else run.gold += 6; // salvage for skipping
-  if (reward.relic) gainRelic(run, reward.relic);
-  run.pendingReward = null;
-  run.combat = null;
   run.screen = 'map';
 }
 
 export function restHeal(run) {
-  run.hp = Math.min(run.maxHp, run.hp + Math.floor(run.maxHp * 0.3));
+  const amount = Math.floor(run.maxHp * 0.3);
+  run.hp = Math.min(run.maxHp, run.hp + amount);
   run.screen = 'map';
+  run.message = `You rest and recover ${amount} HP.`;
 }
 
-export function restUpgrade(run, uid) {
-  const inst = run.deck.find((card) => card.uid === uid);
-  if (inst && !inst.upgraded && CARD_BY_ID[inst.id].up) inst.upgraded = true;
+export function restUpgrade(run, deckIndex) {
+  const instance = run.deck[deckIndex];
+  if (!instance || instance.upgraded || CARD_BY_ID[instance.id].type === 'curse') return false;
+  instance.upgraded = true;
   run.screen = 'map';
+  run.message = `${CARD_BY_ID[instance.id].name} is honed to its sharper form.`;
+  return true;
 }
 
-function makeShop(run) {
-  const cards = rewardChoices(run.rng, run.act, 3).map((inst) => ({
-    inst,
-    price: CARD_PRICES[CARD_BY_ID[inst.id].rarity] || 50,
-    sold: false,
-  }));
+const CARD_PRICES = { common: 45, uncommon: 70, rare: 110 };
+
+export function makeShop(run) {
+  const cardIds = rollRewardCards(run.rng, 3, false);
   return {
-    cards,
-    relic: randomRelic(run),
-    relicPrice: 140,
-    relicSold: false,
-    removePrice: 60,
-    removed: false,
-    healPrice: 30,
-    healAmount: 15,
-    healed: false,
+    cards: cardIds.map((id) => ({
+      id,
+      price: Math.max(20, CARD_PRICES[CARD_BY_ID[id].rarity] + run.rng.int(-8, 8)),
+      sold: false,
+    })),
+    relic: randomRelic(run) ? { id: randomRelic(run), price: 150, sold: false } : null,
+    removePrice: 75,
+    removeUsed: false,
+    healPrice: 40,
+    healUsed: false,
   };
 }
 
@@ -162,102 +200,114 @@ export function shopBuyCard(run, index) {
   if (!item || item.sold || run.gold < item.price) return false;
   run.gold -= item.price;
   item.sold = true;
-  run.deck.push(item.inst);
+  run.deck.push(makeCardInstance(item.id));
   return true;
 }
 
 export function shopBuyRelic(run) {
-  const shop = run.shop;
-  if (!shop.relic || shop.relicSold || run.gold < shop.relicPrice) return false;
-  run.gold -= shop.relicPrice;
-  shop.relicSold = true;
-  gainRelic(run, shop.relic);
+  const item = run.shop.relic;
+  if (!item || item.sold || run.gold < item.price) return false;
+  run.gold -= item.price;
+  item.sold = true;
+  gainRelic(run, item.id);
   return true;
 }
 
-export function shopRemoveCard(run, uid) {
-  const shop = run.shop;
-  if (shop.removed || run.gold < shop.removePrice) return false;
-  const idx = run.deck.findIndex((card) => card.uid === uid);
-  if (idx < 0) return false;
-  run.gold -= shop.removePrice;
-  shop.removed = true;
-  run.deck.splice(idx, 1);
+export function shopRemoveCard(run, deckIndex) {
+  if (run.shop.removeUsed || run.gold < run.shop.removePrice) return false;
+  if (deckIndex < 0 || deckIndex >= run.deck.length) return false;
+  run.gold -= run.shop.removePrice;
+  run.shop.removeUsed = true;
+  run.deck.splice(deckIndex, 1);
   return true;
 }
 
 export function shopHeal(run) {
-  const shop = run.shop;
-  if (shop.healed || run.gold < shop.healPrice) return false;
-  run.gold -= shop.healPrice;
-  shop.healed = true;
-  run.hp = Math.min(run.maxHp, run.hp + shop.healAmount);
+  if (run.shop.healUsed || run.gold < run.shop.healPrice) return false;
+  run.gold -= run.shop.healPrice;
+  run.shop.healUsed = true;
+  run.hp = Math.min(run.maxHp, run.hp + 20);
   return true;
 }
 
 export function leaveShop(run) {
   run.shop = null;
   run.screen = 'map';
+  run.message = 'The market drifts astern.';
 }
 
-const EVENTS = [
+const SHRINES = [
   {
-    id: 'drowned_shrine',
-    title: 'The Drowned Shrine',
-    text: 'A shrine stands knee-deep in black water. Something glints below the surface, and the water is very cold.',
+    id: 'sunken',
+    title: 'The Sunken Shrine',
+    intro: 'A shrine half-drowned, its offerings still dry on the top step.',
     choices: [
-      { label: 'Reach in (lose 8 HP, gain a relic)', apply(run) { run.hp = Math.max(1, run.hp - 8); gainRelic(run, randomRelic(run)); return 'Your fingers close on something old and heavy. It is yours now.'; } },
-      { label: 'Leave an offering (pay 25 gold, heal 12)', apply(run) { if (run.gold < 25) return 'You have nothing to offer. The shrine keeps its silence.'; run.gold -= 25; run.hp = Math.min(run.maxHp, run.hp + 12); return 'Warmth spreads up your arm. The water stills.'; } },
-      { label: 'Walk away', apply() { return 'The glinting thing stays where it is.'; } },
+      { label: 'Pray', detail: 'Heal 15 HP.', apply(run) { run.hp = Math.min(run.maxHp, run.hp + 15); return 'Warmth returns to your limbs. +15 HP.'; } },
+      { label: 'Take the offerings', detail: 'Gain 60 gold. Add a Silt curse to your deck.', apply(run) { run.gold += 60; run.deck.push(makeCardInstance('silt')); return 'The coins are heavy. So is the guilt.'; } },
     ],
   },
   {
-    id: 'sunken_cache',
-    title: 'Sunken Cache',
-    text: 'A watertight chest bobs against the rocks, chained shut. The chain is rusted through.',
+    id: 'conch',
+    title: 'The Whispering Conch',
+    intro: 'A conch the size of a door hums with a voice like surf on shingle.',
     choices: [
-      { label: 'Pry it open (gain 45 gold, take a Waterlogged curse)', apply(run) { run.gold += 45; run.deck.push(makeInstance('waterlogged')); return 'Gold spills out — and a sodden weight settles into your pack.'; } },
-      { label: 'Take only the top layer (gain 18 gold)', apply(run) { run.gold += 18; return 'A modest haul, dry and safe.'; } },
+      { label: 'Listen', detail: 'Upgrade a random card.', apply(run) { const pool = run.deck.filter((c) => !c.upgraded && CARD_BY_ID[c.id].type !== 'curse'); if (pool.length) { const c = run.rng.pick(pool); c.upgraded = true; return `The whisper sharpens your ${CARD_BY_ID[c.id].name}.`; } return 'The whisper finds nothing to sharpen.'; } },
+      { label: 'Smash it', detail: 'Gain 50 gold. Lose 6 HP.', apply(run) { run.gold += 50; run.hp -= 6; return 'Pearls and splinters. The tide disapproves.'; } },
     ],
   },
   {
-    id: 'tide_smith',
-    title: 'The Tide-Smith',
-    text: 'An old smith works a forge that burns blue under the waves. "I can temper one of your cards," she says. "The sea takes its fee in silt."',
+    id: 'pool',
+    title: 'The Tide Pool',
+    intro: 'A still pool reflects a sky that is not above you.',
     choices: [
-      { label: 'Temper a card (upgrade a random card, take a Silt curse)', apply(run) { const pool = run.deck.filter((card) => !card.upgraded && CARD_BY_ID[card.id].up); if (pool.length) run.rng.pick(pool).upgraded = true; run.deck.push(makeInstance('silt')); return 'Steel sings. Your pack feels heavier, and dirtier.'; } },
-      { label: 'Ask for a blessing (heal 8)', apply(run) { run.hp = Math.min(run.maxHp, run.hp + 8); return 'She taps your shoulder with a wet hammer. You feel mended.'; } },
+      { label: 'Drink', detail: 'Gain 6 Max HP.', apply(run) { run.maxHp += 6; run.hp += 6; return 'The water tastes of iron and years. +6 Max HP.'; } },
+      { label: 'Reach in', detail: 'Gain a random Rare card. Lose 8 HP.', apply(run) { const rares = rollRewardCards(run.rng, 3, true).filter((id) => CARD_BY_ID[id].rarity === 'rare'); const id = rares.length ? rares[0] : 'moonpull'; run.deck.push(makeCardInstance(id)); run.hp -= 8; return `Something cold lets go of a ${CARD_BY_ID[id].name}.`; } },
     ],
   },
   {
-    id: 'still_pool',
-    title: 'The Still Pool',
-    text: 'For once, the water here is perfectly still. Your reflection looks back a half-second too late.',
+    id: 'bell',
+    title: 'The Drowned Bell',
+    intro: 'A bell hangs in a frame of wreck-timber, green with age, waiting.',
     choices: [
-      { label: 'Drink deep (heal to full, -5 Max HP)', apply(run) { run.maxHp = Math.max(20, run.maxHp - 5); run.hp = run.maxHp; return 'You surface gasping, whole — but something of you stayed below.'; } },
-      { label: 'Study the reflection (gain a random rare card)', apply(run) { const rares = rewardChoices(run.rng, 3, 6).filter((inst) => CARD_BY_ID[inst.id].rarity === 'rare'); run.deck.push(rares[0] || makeInstance('anchor_drop')); return 'Your reflection hands you a technique you never learned. Now you know it.'; } },
-      { label: 'Move on', apply() { return 'The reflection watches you go.'; } },
+      { label: 'Ring it', detail: 'Gain a random relic.', apply(run) { const id = randomRelic(run); if (id) { gainRelic(run, id); return `The toll shakes loose a ${RELIC_BY_ID[id].name}.`; } run.gold += 40; return 'The toll shakes loose 40 gold.'; } },
+      { label: 'Muffle it', detail: 'Remove a random curse, or heal 10 HP if you carry none.', apply(run) { const idx = run.deck.findIndex((c) => CARD_BY_ID[c.id].type === 'curse'); if (idx >= 0) { run.deck.splice(idx, 1); return 'Silence, and the curse dissolves.'; } run.hp = Math.min(run.maxHp, run.hp + 10); return 'Quiet water. +10 HP.'; } },
     ],
   },
 ];
 
-function makeEvent(run) {
-  const def = run.rng.pick(EVENTS);
-  return { def, resolvedText: null };
+export function rollShrine(run) {
+  return run.rng.pick(SHRINES);
 }
 
-export function resolveEvent(run, choiceIndex) {
-  const ev = run.event;
-  if (!ev || ev.resolvedText) return;
-  ev.resolvedText = ev.def.choices[choiceIndex].apply(run);
-  if (run.hp <= 0) { run.over = true; run.victory = false; run.screen = 'defeat'; }
+export function shrineChoice(run, choiceIndex) {
+  const choice = run.shrine.choices[choiceIndex];
+  const result = choice.apply(run);
+  run.shrine = null;
+  if (run.hp <= 0) {
+    run.hp = 0;
+    run.over = true;
+    run.victory = false;
+    run.screen = 'gameover';
+    run.message = result;
+    return;
+  }
+  run.screen = 'map';
+  run.message = result;
 }
 
-export function leaveEvent(run) {
-  run.event = null;
-  if (!run.over) run.screen = 'map';
+export function nextNodes(run) {
+  return availableNodes(run.map);
 }
 
-export function reachable(run) {
-  return availableNodes(run.map, run.currentNodeId);
+export function runSummary(run) {
+  return {
+    victory: run.victory,
+    act: run.act,
+    hp: run.hp,
+    maxHp: run.maxHp,
+    deckSize: run.deck.length,
+    relics: run.relics.length,
+    stats: run.stats,
+  };
 }
+
