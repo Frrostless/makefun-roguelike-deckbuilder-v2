@@ -39,7 +39,7 @@ export function createCombat({ rng, deck, playerHp, playerMaxHp, relics, enemyId
   const state = {
     rng,
     turn: 0,
-    flood: startFlood || 0,
+    flood: (startFlood || 0) + (relics.includes('tidechart') ? 2 : 0),
     energy: 0,
     maxEnergy: 3 + (relics.includes('dynamoeel') ? 1 : 0),
     drawPile: rng.shuffle(deck.map((c) => ({ ...c }))),
@@ -48,7 +48,8 @@ export function createCombat({ rng, deck, playerHp, playerMaxHp, relics, enemyId
     exhaustPile: [],
     player: {
       hp: playerHp, maxHp: playerMaxHp, block: 0,
-      str: 0, dex: 0, weak: 0, vuln: 0, poison: 0, thorns: 0,
+      str: 0, dex: relics.includes('kelpcloak') ? 1 : 0, weak: 0, vuln: 0, poison: 0,
+      thorns: relics.includes('ironanchor') ? 2 : 0,
       retain: false, drawTurn: 0, energyTurn: 0, firstAttackUsed: false,
     },
     relics: relics.slice(),
@@ -191,6 +192,7 @@ export function startPlayerTurn(state) {
     if (p.hp <= 0) { p.hp = 0; state.over = true; state.victory = false; return; }
   }
   if (!p.retain) p.block = 0;
+  if (state.turn === 1 && state.relics.includes('glassbuoy')) p.block += 8;
   state.energy = state.maxEnergy + p.energyTurn;
   const drawCount = 5 + p.drawTurn + (state.relics.includes('saltlens') ? 1 : 0)
     + (state.turn === 1 && state.relics.includes('barnaclecharm') ? 2 : 0);

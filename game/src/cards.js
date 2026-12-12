@@ -1,4 +1,4 @@
-// cards.js — the 40-card pool of TIDEBOUND, data-driven. Every card carries
+// cards.js — the 54-card pool of TIDEBOUND, data-driven. Every card carries
 // an `fx` effect bundle the combat engine interprets, an `up` bundle for its
 // upgraded form, and a description template whose {tokens} are filled with
 // the card's effective numbers. Tide cards get cheaper while the Flood is
@@ -94,6 +94,40 @@ export const CARDS = [
     'Heal {heal} HP.', { exhaust: true, art: 'breath' }),
   card('anchor', 'Anchor Drop', 'attack', 'rare', 2, 'enemy', { dmg: 13, weak: 2 }, { dmg: 17, weak: 2 },
     'Deal {dmg} damage. Apply {weak} Weak.', { art: 'anchor' }),
+
+  // --- v4 expansion: commons ----------------------------------------------
+  card('driftshield', 'Driftwood Shield', 'skill', 'common', 1, 'none', { block: 6, draw: 1 }, { block: 9, draw: 1 },
+    'Gain {block} Block. Draw {draw} card.', { art: 'shield' }),
+  card('splash', 'Splash', 'attack', 'common', 1, 'all', { dmg: 3 }, { dmg: 5 },
+    'Deal {dmg} damage to ALL enemies.', { tide: true, art: 'spray' }),
+  card('gaff', 'Gaff Hook', 'attack', 'common', 1, 'enemy', { dmg: 5, poison: 2 }, { dmg: 8, poison: 3 },
+    'Deal {dmg} damage. Apply {poison} Poison.', { art: 'harpoon' }),
+  card('bail', 'Bail the Bilge', 'skill', 'common', 1, 'none', { drain: 2, draw: 1 }, { drain: 3, draw: 2 },
+    'Drain {drain} Flood. Draw {draw} card(s).', { tide: true, art: 'bucket' }),
+  card('chum', 'Chum the Water', 'skill', 'common', 1, 'enemy', { vuln: 1, weak: 1 }, { vuln: 2, weak: 2 },
+    'Apply {vuln} Vulnerable and {weak} Weak.', { art: 'net' }),
+
+  // --- v4 expansion: uncommons --------------------------------------------
+  card('breakwater', 'Breakwater', 'skill', 'uncommon', 2, 'none', { block: 10, thorns: 2 }, { block: 14, thorns: 3 },
+    'Gain {block} Block and {thorns} Thorns.', { art: 'bulwark' }),
+  card('crosscurrent', 'Crosscurrent', 'skill', 'uncommon', 0, 'none', { energy: 1, draw: 2 }, { energy: 2, draw: 2 },
+    'Gain {energy} Energy. Draw {draw} cards.', { tide: true, exhaust: true, art: 'current' }),
+  card('sharktooth', 'Sharktooth', 'attack', 'uncommon', 1, 'enemy', { dmg: 8, floodDmg: 1 }, { dmg: 11, floodDmg: 1 },
+    'Deal {dmg} damage, plus {floodDmg} per Flood.', { tide: true, art: 'blade' }),
+  card('brineward', 'Brine Ward', 'power', 'uncommon', 1, 'none', { thorns: 2, dex: 1 }, { thorns: 3, dex: 1 },
+    'Gain {thorns} Thorns and {dex} Dexterity.', { art: 'barnacle' }),
+  card('sinker', 'Sinker', 'attack', 'uncommon', 2, 'enemy', { dmg: 11, drain: 1 }, { dmg: 15, drain: 2 },
+    'Deal {dmg} damage. Drain {drain} Flood.', { art: 'anchor' }),
+
+  // --- v4 expansion: rares --------------------------------------------------
+  card('kingtide', 'King Tide', 'attack', 'rare', 2, 'all', { dmg: 10, floodAdd: 2 }, { dmg: 14, floodAdd: 2 },
+    'Deal {dmg} damage to ALL enemies. Raise the Flood by {floodAdd} more.', { tide: true, art: 'deluge' }),
+  card('abyssaleye', 'Abyssal Eye', 'skill', 'rare', 1, 'none', { draw: 3, heal: 3 }, { draw: 4, heal: 5 },
+    'Draw {draw} cards. Heal {heal} HP.', { exhaust: true, art: 'moon' }),
+  card('stormsurge', 'Storm Surge', 'attack', 'rare', 2, 'random', { dmg: 3, hits: 8 }, { dmg: 4, hits: 8 },
+    'Deal {dmg} damage to a random enemy {hits} times.', { tide: true, art: 'maelstrom' }),
+  card('drownedcrown', 'Drowned Crown', 'power', 'rare', 2, 'none', { drawTurn: 1, thorns: 2 }, { cost: 1 },
+    'Draw {drawTurn} extra card each turn. Gain {thorns} Thorns.', { art: 'engine' }),
 
   // --- curses -------------------------------------------------------------
   card('waterlogged', 'Waterlogged', 'curse', 'curse', -1, 'none', {}, {},

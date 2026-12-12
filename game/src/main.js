@@ -68,7 +68,7 @@ function renderTitle() {
       <label class="seed-label">Seed <input id="seed-input" type="text" placeholder="random" value="${esc(ui.seedText)}"></label>
     </div>
     <div class="title-features">
-      <span>40 cards</span><span>17 creatures</span><span>3 acts</span><span>8+ relics</span><span>Keyboard + mouse</span>
+      <span>54 cards</span><span>23 creatures</span><span>3 acts</span><span>15 relics</span><span>8 shrines</span><span>Keyboard + mouse</span>
     </div>
     <p class="title-help">Click a card, then click a target. Keys 1–9 pick cards, arrows + Enter aim, Space ends the turn.</p>
   </div>`;

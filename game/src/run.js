@@ -20,6 +20,12 @@ export const RELICS = [
   { id: 'brineflask', name: 'Brine Flask', desc: 'Heal 4 HP after each fight.' },
   { id: 'whaleheart', name: 'Whale Heart', desc: 'Gain 12 Max HP.' },
   { id: 'stormconch', name: 'Storm Conch', desc: 'Attacks deal 1 more damage per 3 Flood.' },
+  { id: 'ironanchor', name: 'Iron Anchor', desc: 'Gain 2 Thorns at the start of each fight.' },
+  { id: 'kelpcloak', name: 'Kelp Cloak', desc: 'Gain 1 Dexterity at the start of each fight.' },
+  { id: 'glassbuoy', name: 'Glass Buoy', desc: 'Gain 8 Block on turn 1 of each fight.' },
+  { id: 'tidechart', name: 'Tide Chart', desc: 'Begin each fight with +2 Flood.' },
+  { id: 'pearlpurse', name: 'Pearl Purse', desc: 'Gain 25 gold when you take this relic.' },
+  { id: 'coralheart', name: 'Coral Heart', desc: 'Gain 6 Max HP.' },
 ];
 
 export const RELIC_BY_ID = Object.fromEntries(RELICS.map((r) => [r.id, r]));
@@ -59,6 +65,14 @@ export function gainRelic(run, relicId) {
   if (relicId === 'whaleheart') {
     run.maxHp += 12;
     run.hp += 12;
+  }
+  if (relicId === 'coralheart') {
+    run.maxHp += 6;
+    run.hp += 6;
+  }
+  if (relicId === 'pearlpurse') {
+    run.gold += 25;
+    run.stats.goldEarned += 25;
   }
 }
 
@@ -274,6 +288,45 @@ const SHRINES = [
     ],
   },
 ];
+
+SHRINES.push(
+  {
+    id: 'lighthouse',
+    title: 'The Drowned Lighthouse',
+    intro: 'Its lamp still turns under the water, sweeping the dark in slow circles.',
+    choices: [
+      { label: 'Climb to the lamp', detail: 'Upgrade a random card. Lose 5 HP.', apply(run) { const pool = run.deck.filter((c) => !c.upgraded && CARD_BY_ID[c.id].type !== 'curse'); run.hp -= 5; if (pool.length) { const c = run.rng.pick(pool); c.upgraded = true; return `Lamp-light hones your ${CARD_BY_ID[c.id].name}.`; } return 'The lamp finds nothing to hone.'; } },
+      { label: 'Strip the brass', detail: 'Gain 45 gold.', apply(run) { run.gold += 45; return 'Brass fittings, sold by weight at the market.'; } },
+    ],
+  },
+  {
+    id: 'wreck',
+    title: 'The Merchant Wreck',
+    intro: 'Crates bob in the hold, seals unbroken, manifests long dissolved.',
+    choices: [
+      { label: 'Pry a crate', detail: 'Gain a random card.', apply(run) { const id = rollRewardCards(run.rng, 1, false)[0]; run.deck.push(makeCardInstance(id)); return `Inside, dry as bone: a ${CARD_BY_ID[id].name}.`; } },
+      { label: 'Take the strongbox', detail: 'Gain 70 gold. Add a Waterlogged curse.', apply(run) { run.gold += 70; run.deck.push(makeCardInstance('waterlogged')); return 'The strongbox is full. So, now, is your pack.'; } },
+    ],
+  },
+  {
+    id: 'oyster',
+    title: 'The Oyster God',
+    intro: 'A shell the size of a chapel opens a crack. Something inside is listening.',
+    choices: [
+      { label: 'Offer blood', detail: 'Lose 10 HP. Gain a random relic.', apply(run) { run.hp -= 10; const id = randomRelic(run); if (id) { gainRelic(run, id); return `The shell closes on the offering and opens on a ${RELIC_BY_ID[id].name}.`; } run.gold += 50; return 'The shell opens on 50 gold.'; } },
+      { label: 'Offer a song', detail: 'Heal 12 HP.', apply(run) { run.hp = Math.min(run.maxHp, run.hp + 12); return 'The god hums along. +12 HP.'; } },
+    ],
+  },
+  {
+    id: 'altar',
+    title: 'The Undertow Altar',
+    intro: 'The current here runs uphill, dragging loose things toward the stone.',
+    choices: [
+      { label: 'Feed it a card', detail: 'Remove a random non-starter card. Gain 40 gold.', apply(run) { const pool = run.deck.map((c, i) => [c, i]).filter(([c]) => CARD_BY_ID[c.id].rarity !== 'starter'); if (pool.length) { const [c, i] = run.rng.pick(pool); run.deck.splice(i, 1); run.gold += 40; return `The undertow takes your ${CARD_BY_ID[c.id].name} and leaves 40 gold.`; } return 'The undertow finds nothing it wants.'; } },
+      { label: 'Drink against the current', detail: 'Gain 8 Max HP. Lose 4 HP.', apply(run) { run.maxHp += 8; run.hp = Math.min(run.maxHp, run.hp + 4); return 'Bitter, cold, strengthening. +8 Max HP.'; } },
+    ],
+  },
+);
 
 export function rollShrine(run) {
   return run.rng.pick(SHRINES);

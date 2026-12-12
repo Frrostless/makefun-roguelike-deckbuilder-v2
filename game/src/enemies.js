@@ -1,4 +1,4 @@
-// enemies.js — the 17 creatures of TIDEBOUND: 11 regulars across three acts,
+// enemies.js — the 23 creatures of TIDEBOUND: 17 regulars across three acts,
 // 3 elites and 3 act bosses. Each creature is a move cycle the combat engine
 // telegraphs as an intent. Aquatic creatures feed on high water; land
 // creatures drown once the Flood reaches 6.
@@ -36,6 +36,20 @@ export const ENEMIES = [
   foe('reefgolem', 'Reef Golem', 3, 'normal', [52, 60], false, 'golem', ['#c98a5a', '#7a4a26'],
     [{ t: 'atk', dmg: 13 }, { t: 'def', block: 12 }, { t: 'atk', dmg: 9 }]),
 
+  // --- v4 expansion regulars ----------------------------------------------
+  foe('dockrat', 'Dock Rat', 1, 'normal', [14, 18], false, 'gull', ['#8a7a5f', '#57492f'],
+    [{ t: 'atk', dmg: 4 }, { t: 'def', block: 4 }, { t: 'atk', dmg: 3, hits: 2 }]),
+  foe('puddleimp', 'Puddle Imp', 1, 'normal', [15, 19], true, 'kelp', ['#4a9e8f', '#26594f'],
+    [{ t: 'poison', n: 1 }, { t: 'atk', dmg: 6 }]),
+  foe('murkserpent', 'Murk Serpent', 2, 'normal', [30, 36], true, 'eel', ['#3f7a5a', '#1f4530'],
+    [{ t: 'atk', dmg: 9 }, { t: 'poison', n: 2 }, { t: 'atk', dmg: 6, hits: 2 }]),
+  foe('chainwraith', 'Chain Wraith', 2, 'normal', [27, 33], true, 'wraith', ['#9aa5c9', '#4a5578'],
+    [{ t: 'debuff', weak: 1 }, { t: 'atk', dmg: 11 }]),
+  foe('glassleviathan', 'Glass Leviathan', 3, 'normal', [46, 54], true, 'maw', ['#7fd9e8', '#2b7a8f'],
+    [{ t: 'atk', dmg: 13 }, { t: 'flood', n: 1 }, { t: 'atk', dmg: 8, hits: 2 }]),
+  foe('tombbarnacle', 'Tomb Barnacle', 3, 'normal', [48, 56], false, 'golem', ['#6f7a8a', '#39424f'],
+    [{ t: 'def', block: 12 }, { t: 'atk', dmg: 10 }, { t: 'buff', str: 1 }]),
+
   // --- elites -------------------------------------------------------------
   foe('harbormaster', 'THE HARBORMASTER', 1, 'elite', [70, 70], false, 'master', ['#d9b441', '#8f6f1d'],
     [{ t: 'atk', dmg: 10 }, { t: 'summon', id: 'gull' }, { t: 'atk', dmg: 7, hits: 2 }, { t: 'buff', str: 2 }]),
@@ -59,9 +73,9 @@ export const ENEMIES = [
 export const ENEMY_BY_ID = Object.fromEntries(ENEMIES.map((e) => [e.id, e]));
 
 const ENCOUNTERS = {
-  1: [['mudcrab'], ['gull', 'gull'], ['mudcrab', 'kelpling'], ['barnaclebrute'], ['gull', 'mudcrab'], ['kelpling', 'kelpling']],
-  2: [['eelhound'], ['lanternfish', 'eelhound'], ['tidewraith'], ['shellguard'], ['eelhound', 'lanternfish'], ['tidewraith', 'lanternfish']],
-  3: [['abyssal'], ['drownedpriest', 'abyssal'], ['reefgolem'], ['abyssal', 'drownedpriest'], ['reefgolem', 'drownedpriest']],
+  1: [['mudcrab'], ['gull', 'gull'], ['mudcrab', 'kelpling'], ['barnaclebrute'], ['gull', 'mudcrab'], ['kelpling', 'kelpling'], ['dockrat', 'dockrat'], ['puddleimp', 'gull']],
+  2: [['eelhound'], ['lanternfish', 'eelhound'], ['tidewraith'], ['shellguard'], ['eelhound', 'lanternfish'], ['tidewraith', 'lanternfish'], ['murkserpent'], ['chainwraith', 'lanternfish']],
+  3: [['abyssal'], ['drownedpriest', 'abyssal'], ['reefgolem'], ['abyssal', 'drownedpriest'], ['reefgolem', 'drownedpriest'], ['glassleviathan'], ['tombbarnacle', 'drownedpriest']],
 };
 
 export function rollEncounter(rng, act, nodeType, isFirstFight) {
